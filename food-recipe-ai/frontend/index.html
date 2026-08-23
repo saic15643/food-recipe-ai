@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ingredient → Recipe Finder</title>
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --card: #ffffff;
+      --accent: #d9622b;
+      --text: #2b2320;
+      --muted: #7a6f66;
+      --border: #ece4da;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 40px 16px;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 4px;
+    }
+
+    p.subtitle {
+      color: var(--muted);
+      margin-top: 0;
+      margin-bottom: 28px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 14px;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip button {
+      background: none;
+      color: var(--muted);
+      padding: 0;
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      margin: 0 0 6px 0;
+      font-size: 17px;
+    }
+
+    .score {
+      display: inline-block;
+      font-size: 12px;
+      color: var(--accent);
+      background: #fbe9de;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .card .label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    .card p {
+      margin: 4px 0 0 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>🍳 Ingredient → Recipe Finder</h1>
+    <p class="subtitle">Type the ingredients you have, and the AI model will suggest matching recipes.</p>
+
+    <div class="input-row">
+      <input type="text" id="ingredientInput" placeholder="e.g. chicken" />
+      <button id="addBtn">Add</button>
+    </div>
+
+    <div class="chips" id="chipsContainer"></div>
+
+    <div class="input-row">
+      <button id="findBtn" style="width:100%;">Find Recipes</button>
+    </div>
+
+    <div class="status" id="status"></div>
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:5000/api/suggest";
+    let ingredients = [];
+
+    const input = document.getElementById("ingredientInput");
+    const addBtn = document.getElementById("addBtn");
+    const findBtn = document.getElementById("findBtn");
+    const chipsContainer = document.getElementById("chipsContainer");
+    const resultsDiv = document.getElementById("results");
+    const statusDiv = document.getElementById("status");
+
+    function renderChips() {
+      chipsContainer.innerHTML = "";
+      ingredients.forEach((ing, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "chip";
+        chip.innerHTML = `${ing} <button data-idx="${idx}">✕</button>`;
+        chipsContainer.appendChild(chip);
+      });
+      chipsContainer.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          const idx = parseInt(e.target.dataset.idx, 10);
+          ingredients.splice(idx, 1);
+          renderChips();
+        });
+      });
+    }
+
+    function addIngredient() {
+      const val = input.value.trim();
+      if (val && !ingredients.includes(val)) {
+        ingredients.push(val);
+        renderChips();
+      }
+      input.value = "";
+      input.focus();
+    }
+
+    addBtn.addEventListener("click", addIngredient);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addIngredient();
+      }
+    });
+
+    findBtn.addEventListener("click", async () => {
+      if (ingredients.length === 0) {
+        statusDiv.textContent = "Add at least one ingredient first.";
+        return;
+      }
+      statusDiv.textContent = "Searching...";
+      resultsDiv.innerHTML = "";
+      findBtn.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ingredients })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          statusDiv.textContent = data.error || "Something went wrong.";
+          return;
+        }
+
+        if (data.results.length === 0) {
+          statusDiv.textContent = "No matching recipes found. Try different ingredients.";
+          return;
+        }
+
+        statusDiv.textContent = `Found ${data.results.length} matching recipe(s):`;
+        data.results.forEach(r => {
+          const card = document.createElement("div");
+          card.className = "card";
+          card.innerHTML = `
+          <span class="score">${r.match_score}% match</span>
+          <h3>${r.title}</h3>
+          <div class="label">Ingredients</div>
+          <p>${r.ingredients}</p>
+          <div class="label">Instructions</div>
+          <p>${r.instructions}</p>
+        `;
+          resultsDiv.appendChild(card);
+        });
+      } catch (err) {
+        statusDiv.textContent = "Could not reach the backend. Is it running on port 5000?";
+      } finally {
+        findBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+
+</html>
